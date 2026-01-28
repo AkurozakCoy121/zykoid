@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zynko Store | Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-storage.js"></script>
+    <style>
+        :root {
+            --primary-dark: #0a192f;
+            --primary-blue: #1e3a8a;
+            --secondary-blue: #3b82f6;
+            --accent-blue: #60a5fa;
+            --dark-bg: #0f172a;
+            --card-bg: #1e293b;
+        }
+        
+        body {
+            background-color: var(--dark-bg);
+            color: #e2e8f0;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+        
+        .bg-primary-dark { background-color: var(--primary-dark); }
+        .bg-primary-blue { background-color: var(--primary-blue); }
+        .bg-secondary-blue { background-color: var(--secondary-blue); }
+        .bg-card { background-color: var(--card-bg); }
+        .text-accent { color: var(--accent-blue); }
+        
+        .gradient-dark {
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-blue) 100%);
+        }
+        
+        .gradient-blue {
+            background: linear-gradient(135deg, var(--primary-blue) 0%, var(--secondary-blue) 100%);
+        }
+        
+        .input-dark {
+            background-color: #1e293b;
+            border: 1px solid #475569;
+            color: white;
+        }
+        
+        .input-dark:focus {
+            outline: none;
+            border-color: var(--secondary-blue);
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+        }
+        
+        .table-dark {
+            background-color: var(--card-bg);
+            border: 1px solid #334155;
+        }
+        
+        .table-dark th {
+            background-color: var(--primary-blue);
+            color: white;
+        }
+        
+        .table-dark tr:hover {
+            background-color: #2d3748;
+        }
+        
+        .status-pending { color: #f59e0b; }
+        .status-success { color: #10b981; }
+        .status-failed { color: #ef4444; }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Login Form (Hidden after login) -->
+    <div id="login-form" class="min-h-screen flex items-center justify-center p-4">
+        <div class="bg-card rounded-2xl p-8 max-w-md w-full shadow-2xl">
+            <div class="text-center mb-8">
+                <div class="flex items-center justify-center gap-3 mb-4">
+                    <img src="../logo.png" alt="Logo" class="w-12 h-12 rounded-full">
+                    <h1 class="text-2xl font-bold">ZYNKO STORE</h1>
+                </div>
+                <h2 class="text-xl font-semibold">Admin Panel</h2>
+                <p class="text-gray-400 text-sm mt-2">Masuk ke dashboard admin</p>
+            </div>
+            
+            <div id="error-message" class="bg-red-900 text-red-200 p-3 rounded-lg mb-4 hidden"></div>
+            
+            <form id="loginForm" onsubmit="event.preventDefault(); handleLogin();">
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Email Admin</label>
+                        <input type="email" id="admin-email" 
+                               class="w-full p-3 rounded-lg input-dark focus:outline-none"
+                               placeholder="admin@zynkostore.id"
+                               required>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Password Firebase</label>
+                        <input type="password" id="admin-password" 
+                               class="w-full p-3 rounded-lg input-dark focus:outline-none"
+                               placeholder="••••••••"
+                               required>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Password Admin Rahasia</label>
+                        <input type="password" id="admin-secret" 
+                               class="w-full p-3 rounded-lg input-dark focus:outline-none"
+                               placeholder="Masukkan password rahasia"
+                               required>
+                    </div>
+                    
+                    <button type="submit" 
+                            class="w-full gradient-blue text-white font-bold py-3 rounded-lg hover:opacity-90 transition-all duration-300">
+                        <i class="fas fa-sign-in-alt mr-2"></i> Masuk
+                    </button>
+                </div>
+            </form>
+            
+            <div class="mt-6 text-center text-sm text-gray-400">
+                <p>⚠️ Hanya untuk admin yang berwenang</p>
+                <p class="mt-2 text-xs">Panel ini tidak terlihat oleh pengguna biasa</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Content (Hidden before login) -->
+    <div id="admin-content" class="hidden">
+        <!-- Header -->
+        <nav class="gradient-dark text-white p-4 shadow-xl">
+            <div class="container mx-auto">
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center gap-4">
+                        <img src="../logo.png" alt="Logo" class="w-10 h-10 rounded-full">
+                        <div>
+                            <h1 class="text-xl font-bold">ZYNKO STORE ADMIN</h1>
+                            <p class="text-xs text-gray-300">Dashboard Management</p>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center gap-4">
+                        <span id="admin-email-display" class="text-sm"></span>
+                        <button onclick="logout()" class="bg-red-600 px-4 py-2 rounded-lg hover:bg-red-700 flex items-center gap-2">
+                            <i class="fas fa-sign-out-alt"></i>
+                            Logout
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <div class="container mx-auto p-4">
+            <!-- Stats Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                <div class="bg-card p-6 rounded-xl">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-400 text-sm">Total Pendapatan</p>
+                            <p id="total-revenue" class="text-2xl font-bold text-green-400">Rp 0</p>
+                        </div>
+                        <div class="w-12 h-12 bg-green-900/30 rounded-full flex items-center justify-center">
+                            <i class="fas fa-wallet text-green-400 text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="bg-card p-6 rounded-xl">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-400 text-sm">Total Pesanan</p>
+                            <p id="total-orders" class="text-2xl font-bold text-blue-400">0</p>
+                        </div>
+                        <div class="w-12 h-12 bg-blue-900/30 rounded-full flex items-center justify-center">
+                            <i class="fas fa-shopping-cart text-blue-400 text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="bg-card p-6 rounded-xl">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-400 text-sm">User Aktif</p>
+                            <p id="active-users" class="text-2xl font-bold text-purple-400">0</p>
+                        </div>
+                        <div class="w-12 h-12 bg-purple-900/30 rounded-full flex items-center justify-center">
+                            <i class="fas fa-users text-purple-400 text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="bg-card p-6 rounded-xl">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-400 text-sm">Stok Tersedia</p>
+                            <p id="available-stock" class="text-2xl font-bold text-yellow-400">0</p>
+                        </div>
+                        <div class="w-12 h-12 bg-yellow-900/30 rounded-full flex items-center justify-center">
+                            <i class="fas fa-boxes text-yellow-400 text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="mb-6">
+                <div class="flex border-b border-gray-700">
+                    <button onclick="showTab('orders')" class="tab-btn py-3 px-6 font-medium border-b-2 border-transparent hover:text-white active-tab" data-tab="orders">
+                        <i class="fas fa-shopping-cart mr-2"></i> Pesanan
+                    </button>
+                    <button onclick="showTab('stock')" class="tab-btn py-3 px-6 font-medium border-b-2 border-transparent hover:text-white" data-tab="stock">
+                        <i class="fas fa-box mr-2"></i> Stok
+                    </button>
+                    <button onclick="showTab('users')" class="tab-btn py-3 px-6 font-medium border-b-2 border-transparent hover:text-white" data-tab="users">
+                        <i class="fas fa-users mr-2"></i> Pengguna
+                    </button>
+                    <button onclick="showTab('settings')" class="tab-btn py-3 px-6 font-medium border-b-2 border-transparent hover:text-white" data-tab="settings">
+                        <i class="fas fa-cog mr-2"></i> Pengaturan
+                    </button>
+                </div>
+            </div>
+
+            <!-- Success/Error Messages -->
+            <div id="success-message" class="bg-green-900 text-green-200 p-3 rounded-lg mb-4 hidden"></div>
+
+            <!-- Tab Contents -->
+            <div id="orders-tab" class="tab-content">
+                <div class="bg-card rounded-xl p-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-bold">Daftar Pesanan</h2>
+                        <button onclick="refreshOrders()" class="bg-blue-600 px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2">
+                            <i class="fas fa-sync-alt"></i>
+                            Refresh
+                        </button>
+                    </div>
+                    
+                    <div class="overflow-x-auto">
+                        <table class="table-dark w-full rounded-lg overflow-hidden">
+                            <thead>
+                                <tr>
+                                    <th class="p-3 text-left">ID Pesanan</th>
+                                    <th class="p-3 text-left">Produk</th>
+                                    <th class="p-3 text-left">Customer</th>
+                                    <th class="p-3 text-left">Total</th>
+                                    <th class="p-3 text-left">Status</th>
+                                    <th class="p-3 text-left">Tanggal</th>
+                                    <th class="p-3 text-left">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="orders-table">
+                                <!-- Orders will be populated here -->
+                                <tr>
+                                    <td colspan="7" class="p-4 text-center text-gray-500">
+                                        <i class="fas fa-spinner fa-spin mr-2"></i> Memuat data...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="stock-tab" class="tab-content hidden">
+                <div class="bg-card rounded-xl p-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-bold">Kelola Stok</h2>
+                        <button onclick="openAddStockModal()" class="gradient-blue px-4 py-2 rounded-lg hover:opacity-90 flex items-center gap-2">
+                            <i class="fas fa-plus"></i>
+                            Tambah Stok
+                        </button>
+                    </div>
+                    
+                    <div class="overflow-x-auto">
+                        <table class="table-dark w-full rounded-lg overflow-hidden">
+                            <thead>
+                                <tr>
+                                    <th class="p-3 text-left">ID</th>
+                                    <th class="p-3 text-left">Nama Produk</th>
+                                    <th class="p-3 text-left">Game</th>
+                                    <th class="p-3 text-left">Harga</th>
+                                    <th class="p-3 text-left">Stok</th>
+                                    <th class="p-3 text-left">Status</th>
+                                    <th class="p-3 text-left">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="stock-table">
+                                <!-- Stock items will be populated here -->
+                                <tr>
+                                    <td colspan="7" class="p-4 text-center text-gray-500">
+                                        <i class="fas fa-spinner fa-spin mr-2"></i> Memuat data...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="users-tab" class="tab-content hidden">
+                <div class="bg-card rounded-xl p-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-bold">Data Pengguna</h2>
+                        <button onclick="refreshUsers()" class="bg-blue-600 px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2">
+                            <i class="fas fa-sync-alt"></i>
+                            Refresh
+                        </button>
+                    </div>
+                    
+                    <div class="overflow-x-auto">
+                        <table class="table-dark w-full rounded-lg overflow-hidden">
+                            <thead>
+                                <tr>
+                                    <th class="p-3 text-left">Email</th>
+                                    <th class="p-3 text-left">Nama</th>
+                                    <th class="p-3 text-left">Total Transaksi</th>
+                                    <th class="p-3 text-left">Terakhir Login</th>
+                                    <th class="p-3 text-left">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="users-table">
+                                <!-- Users will be populated here -->
+                                <tr>
+                                    <td colspan="5" class="p-4 text-center text-gray-500">
+                                        <i class="fas fa-spinner fa-spin mr-2"></i> Memuat data...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="settings-tab" class="tab-content hidden">
+                <div class="bg-card rounded-xl p-4">
+                    <h2 class="text-xl font-bold mb-4">Pengaturan Sistem</h2>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="space-y-4">
+                            <div>
+                                <h3 class="font-bold mb-2">Status Toko</h3>
+                                <div class="flex items-center gap-3">
+                                    <span id="store-status" class="px-3 py-1 rounded-full bg-green-900 text-green-200">BUKA</span>
+                                    <button onclick="toggleStoreStatus()" class="bg-blue-600 px-4 py-1 rounded-lg hover:bg-blue-700">
+                                        Ubah Status
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <h3 class="font-bold mb-2">Maintenance Mode</h3>
+                                <div class="flex items-center gap-3">
+                                    <span id="maintenance-status" class="px-3 py-1 rounded-full bg-red-900 text-red-200">OFF</span>
+                                    <button onclick="toggleMaintenance()" class="bg-blue-600 px-4 py-1 rounded-lg hover:bg-blue-700">
+                                        Toggle
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <h3 class="font-bold mb-2">Backup Data</h3>
+                            <div class="space-y-2">
+                                <button onclick="backupData()" class="w-full bg-green-600 px-4 py-2 rounded-lg hover:bg-green-700 flex items-center justify-center gap-2">
+                                    <i class="fas fa-download"></i>
+                                    Backup Semua Data
+                                </button>
+                                <button onclick="exportOrders()" class="w-full bg-blue-600 px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center justify-center gap-2">
+                                    <i class="fas fa-file-export"></i>
+                                    Export Pesanan (CSV)
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Stock Modal -->
+    <div id="add-stock-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-4">
+        <div class="bg-card rounded-xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold">Tambah Stok Baru</h3>
+                <button onclick="closeAddStockModal()" class="text-gray-400 hover:text-white text-2xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <form id="add-stock-form" onsubmit="event.preventDefault(); addNewStock();">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Nama Produk</label>
+                        <input type="text" id="stock-name" class="w-full p-3 rounded-lg input-dark" required>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Game</label>
+                        <input type="text" id="stock-game" class="w-full p-3 rounded-lg input-dark" required>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Harga (Rp)</label>
+                        <input type="number" id="stock-price" class="w-full p-3 rounded-lg input-dark" required>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Stok Awal</label>
+                        <input type="number" id="stock-quantity" class="w-full p-3 rounded-lg input-dark" value="1" required>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Kategori</label>
+                        <select id="stock-category" class="w-full p-3 rounded-lg input-dark">
+                            <option value="mobile">Mobile</option>
+                            <option value="pc">PC</option>
+                            <option value="console">Console</option>
+                            <option value="account">Akun</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Tipe</label>
+                        <select id="stock-type" class="w-full p-3 rounded-lg input-dark">
+                            <option value="item">Item</option>
+                            <option value="currency">Currency</option>
+                            <option value="account">Akun</option>
+                            <option value="joki">Joki</option>
+                        </select>
+                    </div>
+                    
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium mb-2">Deskripsi</label>
+                        <textarea id="stock-description" class="w-full p-3 rounded-lg input-dark" rows="3"></textarea>
+                    </div>
+                    
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium mb-2">Spesifikasi (JSON format)</label>
+                        <textarea id="stock-specs" class="w-full p-3 rounded-lg input-dark" rows="3" placeholder='[{"name": "Region", "value": "Global"}, {"name": "Proses", "value": "Instant"}]'></textarea>
+                    </div>
+                    
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium mb-2">Account Types (comma separated)</label>
+                        <input type="text" id="stock-account-types" class="w-full p-3 rounded-lg input-dark" placeholder="Akun Moonton, Akun Facebook, Akun VK">
+                    </div>
+                </div>
+                
+                <div class="mt-6 flex justify-end gap-3">
+                    <button type="button" onclick="closeAddStockModal()" class="px-6 py-2 rounded-lg bg-gray-700 hover:bg-gray-600">
+                        Batal
+                    </button>
+                    <button type="submit" class="gradient-blue px-6 py-2 rounded-lg hover:opacity-90">
+                        Simpan Stok
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="firebase.js"></script>
+    <script src="admin.js"></script>
+    
+    <script>
+        // Handle login form
+        function handleLogin() {
+            const email = document.getElementById('admin-email').value;
+            const password = document.getElementById('admin-password').value;
+            const secret = document.getElementById('admin-secret').value;
+            
+            adminLogin(email, password, secret);
+        }
+        
+        // Tab management
+        function showTab(tabName) {
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.add('hidden');
+            });
+            
+            // Remove active class from all buttons
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active-tab');
+                btn.classList.remove('border-secondary-blue');
+                btn.classList.remove('text-white');
+            });
+            
+            // Show selected tab
+            document.getElementById(tabName + '-tab').classList.remove('hidden');
+            
+            // Add active class to selected button
+            event.currentTarget.classList.add('active-tab');
+            event.currentTarget.classList.add('border-secondary-blue');
+            event.currentTarget.classList.add('text-white');
+        }
+        
+        // Load orders
+        function loadOrders() {
+            // This would fetch from Firebase
+            const ordersTable = document.getElementById('orders-table');
+            // Placeholder data
+            ordersTable.innerHTML = `
+                <tr>
+                    <td class="p-3">ORD-001</td>
+                    <td class="p-3">Diamond ML 100</td>
+                    <td class="p-3">user@example.com</td>
+                    <td class="p-3">Rp 15.000</td>
+                    <td class="p-3"><span class="status-pending">Pending</span></td>
+                    <td class="p-3">2024-01-01</td>
+                    <td class="p-3">
+                        <button class="bg-green-600 px-3 py-1 rounded hover:bg-green-700 text-sm">
+                            Proses
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }
+        
+        // Load stock data
+        function loadStockData() {
+            // This would fetch from Firebase
+            const stockTable = document.getElementById('stock-table');
+            // Placeholder data
+            stockTable.innerHTML = `
+                <tr>
+                    <td class="p-3">STK-001</td>
+                    <td class="p-3">Diamond ML 100</td>
+                    <td class="p-3">Mobile Legends</td>
+                    <td class="p-3">Rp 15.000</td>
+                    <td class="p-3">50</td>
+                    <td class="p-3"><span class="status-success">Active</span></td>
+                    <td class="p-3">
+                        <button class="bg-blue-600 px-3 py-1 rounded hover:bg-blue-700 text-sm mr-2">
+                            Edit
+                        </button>
+                        <button class="bg-red-600 px-3 py-1 rounded hover:bg-red-700 text-sm">
+                            Hapus
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }
+        
+        // Load statistics
+        function loadStatistics() {
+            document.getElementById('total-revenue').textContent = 'Rp 1.250.000';
+            document.getElementById('total-orders').textContent = '15';
+            document.getElementById('active-users').textContent = '8';
+            document.getElementById('available-stock').textContent = '24';
+            
+            // Show admin email
+            const user = auth.currentUser;
+            if (user) {
+                document.getElementById('admin-email-display').textContent = user.email;
+            }
+        }
+        
+        // Refresh orders
+        function refreshOrders() {
+            loadOrders();
+            showSuccess('Data pesanan diperbarui');
+        }
+        
+        // Refresh users
+        function refreshUsers() {
+            // This would fetch from Firebase
+            showSuccess('Data pengguna diperbarui');
+        }
+        
+        // Open add stock modal
+        function openAddStockModal() {
+            document.getElementById('add-stock-modal').classList.remove('hidden');
+            document.getElementById('add-stock-modal').style.display = 'flex';
+        }
+        
+        // Close add stock modal
+        function closeAddStockModal() {
+            document.getElementById('add-stock-modal').classList.add('hidden');
+        }
+        
+        // Add new stock
+        function addNewStock() {
+            // Here you would save to Firebase
+            showSuccess('Stok berhasil ditambahkan');
+            closeAddStockModal();
+            loadStockData();
+        }
+        
+        // Toggle store status
+        function toggleStoreStatus() {
+            const statusEl = document.getElementById('store-status');
+            if (statusEl.textContent === 'BUKA') {
+                statusEl.textContent = 'TUTUP';
+                statusEl.className = 'px-3 py-1 rounded-full bg-red-900 text-red-200';
+            } else {
+                statusEl.textContent = 'BUKA';
+                statusEl.className = 'px-3 py-1 rounded-full bg-green-900 text-green-200';
+            }
+        }
+        
+        // Toggle maintenance mode
+        function toggleMaintenance() {
+            const statusEl = document.getElementById('maintenance-status');
+            if (statusEl.textContent === 'OFF') {
+                statusEl.textContent = 'ON';
+                statusEl.className = 'px-3 py-1 rounded-full bg-yellow-900 text-yellow-200';
+            } else {
+                statusEl.textContent = 'OFF';
+                statusEl.className = 'px-3 py-1 rounded-full bg-red-900 text-red-200';
+            }
+        }
+        
+        // Backup data
+        function backupData() {
+            showSuccess('Backup data berhasil dijalankan');
+        }
+        
+        // Export orders
+        function exportOrders() {
+            showSuccess('Export pesanan berhasil');
+        }
+    </script>
+</body>
+</html>
